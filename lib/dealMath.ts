@@ -5,18 +5,19 @@
  *
  * This is the existing Greenroom settlement engine. It was built early in
  * the company's life, when most deals were flat guarantees. It currently
- * handles two deal types end-to-end:
+ * handles three deal types end-to-end:
  *
  *   1. flat                 — $X guaranteed, optional sellout bonus
  *   2. percentage_of_gross  — X% of gross, no expense deductions, optional sellout bonus
+ *   3. vs (standard)        — max(guarantee, % of net after fees and capped eligible expenses)
  *
- * For both, it reads `bonusesJson` and applies bonuses where it can — but
+ * For supported types, it reads `bonusesJson` and applies bonuses where it can — but
  * only the structured ones. Bonuses that exist only in `dealNotesFreetext`
  * are invisible to this engine.
  *
  * It does NOT handle:
  *
- *   - vs deals (guarantee vs % of net, whichever greater)
+ *   - non-standard vs variants (vs-gross, walkout pots, tier ratchets in prose only, etc.)
  *   - percentage_of_net deals (with expense deductions)
  *   - door deals
  *   - recoups (those flow separately through the settlement record)
@@ -44,6 +45,8 @@ export type SettlementCalculation =
       bonusesApplied: { label: string; amount: number; reason: string }[];
       // Bonuses that exist on the deal but didn't trigger (helpful context).
       bonusesNotTriggered: { label: string; amount: number; reason: string }[];
+      /** Free-text deal-note risk flags (e.g. recoup language not modeled here). */
+      warnings?: string[];
     }
   | {
       supported: false;
@@ -69,6 +72,44 @@ export function parseBonuses(deal: Deal): Bonus[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Surfaces phrases in `dealNotesFreetext` that often need human judgment
+ * beyond what this engine models.
+ */
+export function getDealRiskWarnings(deal: Deal): string[] {
+  const text = (deal.dealNotesFreetext ?? "").toLowerCase();
+  if (!text) return [];
+
+  const warnings: string[] = [];
+
+  if (text.includes("recoup")) {
+    warnings.push(
+      "Deal notes mention a recoup — recoups are tracked separately and are not included in this payout calculation.",
+    );
+  }
+  if (text.includes("marketing")) {
+    warnings.push(
+      "Deal notes mention marketing — confirm whether those costs sit inside the expense cap or are handled as recoups.",
+    );
+  }
+  if (text.includes("against gross")) {
+    warnings.push(
+      'Deal notes mention settlement "against gross" — this tool uses fees and eligible expenses on the net side; verify the written deal.',
+    );
+  }
+  if (text.includes("outside cap")) {
+    warnings.push(
+      "Deal notes mention costs outside the cap — those line items are not split out in this worksheet.",
+    );
+  } else if (text.includes("cap")) {
+    warnings.push(
+      "Deal notes mention a cap — confirm expense, hospitality, and other caps match the structured deal fields.",
+    );
+  }
+
+  return warnings;
 }
 
 export function calculateSettlement(input: CalcInput): SettlementCalculation {
@@ -168,6 +209,106 @@ export function calculateSettlement(input: CalcInput): SettlementCalculation {
     };
   }
 
+  // ---------- vs (standard: guarantee vs % of net after fees & capped expenses) ----------
+  if (deal.dealType === "vs") {
+    if (deal.guaranteeAmount == null) {
+      return {
+        supported: false,
+        reason: "Vs deal is missing a guarantee amount.",
+        dealType: deal.dealType,
+      };
+    }
+    if (deal.percentage == null) {
+      return {
+        supported: false,
+        reason: "Vs deal is missing a percentage.",
+        dealType: deal.dealType,
+      };
+    }
+
+    const uncappedEligibleExpenses = expenses
+      .filter((e) => !e.absorbedByVenue)
+      .reduce((sum, e) => sum + e.amount, 0);
+    const cappedExpenses =
+      deal.expenseCap != null
+        ? Math.min(uncappedEligibleExpenses, deal.expenseCap)
+        : uncappedEligibleExpenses;
+
+    const netAfterFeesAndExpenses = grossBoxOffice - totalFees - cappedExpenses;
+    const percentagePayout = netAfterFeesAndExpenses * deal.percentage;
+    const winningPayout = Math.max(deal.guaranteeAmount, percentagePayout);
+
+    const bonusResult = applyBonuses(parseBonuses(deal), {
+      gross: grossBoxOffice,
+      tickets,
+      capacity: venueCapacity,
+    });
+
+    const pctLabel = `${(deal.percentage * 100).toFixed(0)}%`;
+    const winnerNote =
+      percentagePayout >= deal.guaranteeAmount
+        ? `Percentage of net (${pctLabel}) is greater than or equal to the guarantee.`
+        : "Guarantee floor is greater than the percentage of net.";
+
+    const expenseStepNote =
+      deal.expenseCap != null && uncappedEligibleExpenses > deal.expenseCap
+        ? `Uncapped eligible expenses ${uncappedEligibleExpenses.toFixed(2)}; expense cap ${deal.expenseCap.toFixed(2)} applied.`
+        : "Eligible expenses exclude items absorbed by the venue.";
+
+    const warnings = getDealRiskWarnings(deal);
+
+    return {
+      supported: true,
+      grossBoxOffice,
+      netBoxOffice,
+      totalExpenses: uncappedEligibleExpenses,
+      totalToArtist: winningPayout + bonusResult.totalApplied,
+      steps: [
+        { label: "Gross box office", value: grossBoxOffice },
+        {
+          label: "Less ticketing / card fees",
+          value: totalFees,
+          note: `Subtotal after fees: ${(grossBoxOffice - totalFees).toFixed(2)}`,
+        },
+        {
+          label: "Less eligible expenses",
+          value: cappedExpenses,
+          note: expenseStepNote,
+        },
+        {
+          label: "Net after fees and expenses",
+          value: netAfterFeesAndExpenses,
+        },
+        {
+          label: "Percentage of net",
+          value: percentagePayout,
+          note: `${pctLabel} of ${netAfterFeesAndExpenses.toFixed(2)}`,
+        },
+        {
+          label: "Guarantee floor",
+          value: deal.guaranteeAmount,
+        },
+        {
+          label: "Winner",
+          value: winningPayout,
+          note: winnerNote,
+        },
+        ...bonusResult.applied.map((b) => ({
+          label: b.label,
+          value: b.amount,
+          note: b.reason,
+        })),
+      ],
+      finalFormula:
+        bonusResult.applied.length > 0
+          ? `max(guarantee ${deal.guaranteeAmount}, ${pctLabel} of net) + bonuses ${bonusResult.totalApplied} = ${(winningPayout + bonusResult.totalApplied).toFixed(2)}`
+          : `max(guarantee ${deal.guaranteeAmount}, ${pctLabel} of net) = ${winningPayout.toFixed(2)}`,
+      bonusesApplied: bonusResult.applied,
+      bonusesNotTriggered: bonusResult.notTriggered,
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
+  }
+
   // ---------- everything else: not supported ----------
   const friendlyName: Record<Deal["dealType"], string> = {
     flat: "Flat guarantee",
@@ -248,7 +389,8 @@ function applyBonuses(
       notTriggered.push({
         label: b.label,
         amount: 0,
-        reason: "Tier ratchets need vs-deal or % of net support — not yet handled",
+        reason:
+          "Tier ratchets need vs-deal or % of net support — not yet handled",
       });
     }
   }

@@ -23,10 +23,7 @@ import {
 } from "@/components/ui/card";
 import { StatusBadge, DealTypeBadge, PlainBadge } from "@/components/ui/badge";
 import { calculateSettlement } from "@/lib/dealMath";
-import {
-  formatMoney,
-  formatShowDateFull,
-} from "@/lib/format";
+import { formatMoney, formatShowDateFull } from "@/lib/format";
 import type { Settlement, Recoup } from "@/db/schema";
 import { Logomark } from "@/components/brand/logo";
 
@@ -75,11 +72,16 @@ export default async function SettlePage({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const disputedRecoups = recoups.filter((r) => r.status === "disputed");
-  const isDisputed = settlement?.status === "disputed" || settlement?.status === "revised" || !!settlement?.disputedAt;
+  const isDisputed =
+    settlement?.status === "disputed" ||
+    settlement?.status === "revised" ||
+    !!settlement?.disputedAt;
   const disputedRecoupValue = disputedRecoups.reduce((s, r) => s + r.amount, 0);
 
   return (
-    <div className={`px-12 py-10 max-w-7xl ${isDisputed ? "bg-gradient-to-b from-rose-50/30 via-canvas to-canvas" : ""}`}>
+    <div
+      className={`px-12 py-10 max-w-7xl ${isDisputed ? "bg-gradient-to-b from-rose-50/30 via-canvas to-canvas" : ""}`}
+    >
       <BackLink showId={show.id} />
 
       <div className="mb-20">
@@ -99,7 +101,10 @@ export default async function SettlePage({
             <PlainBadge variant="default">Voided</PlainBadge>
           )}
         </div>
-        <h1 className="font-display text-[48px] font-medium text-ink-900 leading-[1.05]" style={{ letterSpacing: "-0.02em", fontOpticalSizing: "auto" }}>
+        <h1
+          className="font-display text-[48px] font-medium text-ink-900 leading-[1.05]"
+          style={{ letterSpacing: "-0.02em", fontOpticalSizing: "auto" }}
+        >
           Settlement · {artist?.name}
         </h1>
         <div className="text-[14px] text-ink-400 mt-3">
@@ -113,17 +118,23 @@ export default async function SettlePage({
           <AlertTriangle className="h-4 w-4 text-rose-700 mt-0.5 shrink-0" />
           <div>
             <div className="text-[13px] font-semibold text-rose-800">
-              {disputedRecoups.length} recoup{disputedRecoups.length === 1 ? "" : "s"} in dispute · {formatMoney(disputedRecoupValue)} contested
+              {disputedRecoups.length} recoup
+              {disputedRecoups.length === 1 ? "" : "s"} in dispute ·{" "}
+              {formatMoney(disputedRecoupValue)} contested
             </div>
             <p className="text-[12.5px] text-ink-600 mt-1 leading-relaxed">
-              The artist team has flagged recoup line items. This settlement cannot be finalized until the dispute is resolved.
+              The artist team has flagged recoup line items. This settlement
+              cannot be finalized until the dispute is resolved.
             </p>
           </div>
         </div>
       )}
 
       {settlement && (
-        <LifecycleBar settlement={settlement} disputedRecoups={disputedRecoups.length} />
+        <LifecycleBar
+          settlement={settlement}
+          disputedRecoups={disputedRecoups.length}
+        />
       )}
 
       <div className="space-y-6 mt-6">
@@ -153,7 +164,10 @@ export default async function SettlePage({
         <div className="flex gap-4 items-start max-w-3xl">
           <Logomark size={40} className="shrink-0" />
           <div>
-            <h2 className="font-display text-[20px] font-medium text-ink-900 mb-2" style={{ letterSpacing: "-0.02em" }}>
+            <h2
+              className="font-display text-[20px] font-medium text-ink-900 mb-2"
+              style={{ letterSpacing: "-0.02em" }}
+            >
               You&apos;re looking at the seam this case study is about.
             </h2>
             <p className="text-[13px] text-ink-500 leading-relaxed">
@@ -391,8 +405,12 @@ function UnsupportedDeal({
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 ring-1 ring-amber-200/80 mb-5">
             <FileWarning className="h-5 w-5 text-amber-700" />
           </div>
-          <h2 className="font-display text-[22px] font-medium text-ink-900 mb-2" style={{ letterSpacing: "-0.02em" }}>
-            The in-app tool can&apos;t settle a {friendly[dealType] ?? dealType} yet.
+          <h2
+            className="font-display text-[22px] font-medium text-ink-900 mb-2"
+            style={{ letterSpacing: "-0.02em" }}
+          >
+            The in-app tool can&apos;t settle a {friendly[dealType] ?? dealType}{" "}
+            yet.
           </h2>
           <p className="text-[13px] text-ink-500 max-w-md mx-auto leading-relaxed">
             Mariana would do this on a Google Sheet at 2am tonight. The inputs
@@ -474,7 +492,10 @@ function UnsupportedDeal({
           <CardContent>
             <div className="flex items-baseline justify-between py-2">
               <span className="text-[13px] text-ink-600">Total to artist</span>
-              <span className="text-[32px] font-mono tabular font-semibold text-ink-900" style={{ letterSpacing: "-0.02em" }}>
+              <span
+                className="text-[32px] font-mono tabular font-semibold text-ink-900"
+                style={{ letterSpacing: "-0.02em" }}
+              >
                 {formatMoney(existingSettlement.totalToArtist)}
               </span>
             </div>
@@ -489,10 +510,7 @@ function SupportedSettlement({
   calc,
   existingSettlement,
 }: {
-  calc: Extract<
-    ReturnType<typeof calculateSettlement>,
-    { supported: true }
-  >;
+  calc: Extract<ReturnType<typeof calculateSettlement>, { supported: true }>;
   existingSettlement: NonNullable<
     Awaited<ReturnType<typeof getShowById>>
   >["settlement"];
@@ -501,7 +519,9 @@ function SupportedSettlement({
     <>
       {/* Hero number */}
       <div className="text-center py-10 mb-2">
-        <div className="eyebrow text-[10px] text-ink-400 mb-3">Total to artist</div>
+        <div className="eyebrow text-[10px] text-ink-400 mb-3">
+          Total to artist
+        </div>
         <div
           className="text-[72px] font-mono tabular font-bold text-ink-900 leading-none"
           style={{ letterSpacing: "-0.03em" }}
@@ -522,14 +542,41 @@ function SupportedSettlement({
         )}
         {existingSettlement?.totalToArtist != null &&
           existingSettlement.totalToArtist !== calc.totalToArtist && (
-          <div className="text-[12px] text-ink-400 mt-2">
-            Originally settled at{" "}
-            <span className="font-mono tabular text-ink-600">
-              {formatMoney(existingSettlement.totalToArtist)}
-            </span>
-          </div>
-        )}
+            <div className="text-[12px] text-ink-400 mt-2">
+              Originally settled at{" "}
+              <span className="font-mono tabular text-ink-600">
+                {formatMoney(existingSettlement.totalToArtist)}
+              </span>
+            </div>
+          )}
       </div>
+
+      {calc.warnings != null && calc.warnings.length > 0 && (
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex gap-3">
+              <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
+              <div>
+                <CardTitle>Review before sign-off</CardTitle>
+                <CardDescription>
+                  These are not blockers. They are assumptions Mariana should
+                  confirm before the agent or tour manager signs.
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {calc.warnings.map((w, i) => (
+              <div
+                key={i}
+                className="rounded-md border border-ink-200/70 px-3 py-2 text-[12.5px] text-ink-700 leading-relaxed"
+              >
+                {w}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Worksheet breakdown */}
       <Card accent="brand">
@@ -556,7 +603,9 @@ function SupportedSettlement({
             <Row
               key={i}
               label={step.label}
-              value={formatMoney(step.value)}
+              value={formatMoney(
+                step.label.startsWith("Less") ? -step.value : step.value,
+              )}
               note={step.note}
             />
           ))}
